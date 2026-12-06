@@ -1,27 +1,25 @@
 <!doctype html><meta charset="utf-8"><title>import diag</title>
-<pre id="o">running…</pre>
+<pre id="o" style="white-space:pre-wrap">running…</pre>
+<script>window.App = {};</script>
+<script src="js/icons.js"></script><script src="js/data.js"></script><script src="js/util.js"></script><script src="js/importer.js"></script>
 <script>
 (async () => {
   const u = new URLSearchParams(location.search).get('u');
   const out = [];
-  const R = 'https://r.jina.ai/';
+  const t0 = Date.now();
   try {
-    const res = await fetch(R + u, { headers: { 'X-Return-Format': 'html' } });
+    const res = await fetch('https://r.jina.ai/' + u, { headers: { 'X-Return-Format': 'html' } });
     const h = await res.text();
-    out.push('HTML status ' + res.status + ' len ' + h.length);
-    out.push('title: ' + (h.match(/<title>([^<]*)/i) || [])[1]);
-    const ld = [...h.matchAll(/<script[^>]*type=["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)];
-    out.push('ld+json blocks: ' + ld.length + ' with Recipe: ' + ld.filter(m => /"Recipe"/.test(m[1])).length);
-    ld.forEach((m, i) => { let ok = true; try { JSON.parse(m[1].trim()); } catch (e) { ok = 'PARSE ERROR ' + e.message; } out.push(' block ' + i + ' parse: ' + ok + ' start: ' + m[1].trim().slice(0, 80)); });
-    out.push('wprm-recipe-ingredient: ' + (h.match(/wprm-recipe-ingredient\b/g) || []).length + ', script tags: ' + (h.match(/<script/gi) || []).length);
-    out.push('first 300: ' + h.slice(0, 300));
-  } catch (e) { out.push('HTML fetch error: ' + e.message); }
+    out.push('HTML status ' + res.status + ' len ' + h.length + ' in ' + (Date.now() - t0) + 'ms');
+    const m = h.match(/<script[^>]*type=["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/i);
+    const j = JSON.parse(m[1].trim());
+    const r = (j['@graph'] || [j]).find(n => n['@type'] === 'Recipe' || (Array.isArray(n['@type']) && n['@type'].includes('Recipe')));
+    out.push('RECIPE JSON: ' + JSON.stringify({ name: r.name, recipeYield: r.recipeYield, recipeIngredient: r.recipeIngredient, recipeInstructions: r.recipeInstructions }));
+  } catch (e) { out.push('HTML error: ' + e.stack); }
   try {
-    const res = await fetch(R + u);
-    const md = await res.text();
-    out.push('MD status ' + res.status + ' len ' + md.length);
-    out.push(md.split('\n').map((l, i) => i + '| ' + l).join('\n'));
-  } catch (e) { out.push('MD fetch error: ' + e.message); }
-  document.getElementById('o').textContent = out.join('\n');
+    const d = await App.importer.fromUrl(u);
+    out.push('fromUrl OK: ' + d.title + ' ings ' + d.ingredients.length + ' steps ' + d.steps.length);
+  } catch (e) { out.push('fromUrl error: ' + e.message); }
+  document.getElementById('o').textContent = out.join('\n\n');
 })();
 </script>
