@@ -430,7 +430,15 @@ U.parseIngredientLine = line => {
   }).replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim();
   const m = s.match(/^((?:\d+\s+)?\d+\/\d+|\d*\.?\d+(?:\s*[½⅓⅔¼¾⅛⅜⅝⅞])?|[½⅓⅔¼¾⅛⅜⅝⅞])(?:\s*(?:[-–]|to)\s*[\d./½¼¾]+)?\s*(.*)$/);
   let qty = null, rest = s;
-  if (m) { qty = U.parseQty(m[1]); rest = m[2]; }
+  if (m) {
+    qty = U.parseQty(m[1]); rest = m[2];
+    // "7-8 potatoes": the amount uses the low end; the note keeps the range so nothing is lost
+    const range = s.slice(0, s.length - m[2].length).match(/^\s*(\S+)\s*(?:[-–]|to)\s*([\d./½¼¾]+)\s*$/);
+    if (range && !/^(?:-?inch|in\b|")/i.test(rest)) addNote(`${range[1]} to ${range[2]}`, true);
+  }
+  // "1 can/box soup" → unit "can"; "medium sized potatoes" → "medium potatoes"
+  rest = rest.replace(/^(cans?|tins?|box(?:es)?|jars?|cartons?|packages?|bags?)\s*\/\s*(?:cans?|tins?|box(?:es)?|jars?|cartons?|packages?|bags?)\b/i, '$1')
+    .replace(/^(small|medium|large|big)[- ]sized?\s+/i, '$1 ');
   // "2 large or 4 small cloves garlic" → 2 cloves, note "large"
   const either = rest.match(/^(large|small|medium|big)\s+or\s+[\d½¼¾⅓⅔]+\s+(?:large|small|medium|big)\s+/i);
   if (either) { addNote(either[1].toLowerCase()); rest = rest.slice(either[0].length); }

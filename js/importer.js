@@ -37,7 +37,7 @@ App.importer = (() => {
     trim: 'trimmed', stem: 'stemmed', pit: 'pitted', chop: 'chopped', dice: 'diced', mince: 'minced', slice: 'sliced',
     grate: 'grated', shred: 'grated', cube: 'cubed', julienne: 'julienned', cut: '',
   };
-  const DESC_ORDER = ['peeled', 'trimmed', 'stemmed', 'cored', 'pitted', 'seeds removed', 'halved', 'quartered'];
+  const DESC_ORDER = ['cooked', 'peeled', 'trimmed', 'stemmed', 'cored', 'pitted', 'seeds removed', 'halved', 'quartered'];
   const CUT_VERB = { diced: 'chop', chopped: 'chop', minced: 'chop', sliced: 'chop', grated: 'grate', cubed: 'chop', julienned: 'chop', peeled: 'chop' };
   const isSize = s => /^(small|medium|large|extra[- ]large|jumbo)$/i.test(s.trim());
   const isPrepText = s => /\b(diced|chopped|minced|sliced|grated|shredded|peeled|cubed|seeded|cored|halved|quartered|trimmed|stemmed|pitted|julienned|cut into|cut \w+ into|seeds removed)\b/i.test(s);
@@ -103,6 +103,7 @@ App.importer = (() => {
         const body = count ? part.slice(count[0].length) : part;
         if (isSize(part)) p._size.push(part.toLowerCase());
         else if (isPrepText(body) || isDrainText(body)) {
+          if (/\bcooked\b/i.test(body) && !/\bun-?cooked\b/i.test(body)) p._prep.push('cooked');
           p._prep.push(...prepDescs(body).map(d => count ? count[1] + ' ' + d : d));
           p._drain.push(...drainDescs(body));
         }
@@ -135,13 +136,15 @@ App.importer = (() => {
       const trimmed = words.join(' ');
       if (trimmed) add(singularPhrase(trimmed), 0);
       const last = singular(name.split(' ').pop());
-      if (last.length >= 3 && !GENERIC.has(last)) add(last, 1);
+      // "cream of chicken soup" is a can of soup: "cook the soup" means the dish, not it
+      const creamOf = /^cream of\b/.test(name);
+      if (last.length >= 3 && !GENERIC.has(last) && !creamOf) add(last, 1);
       // "unsweetened cocoa powder" → "cocoa powder"
       if (words.length >= 3) add(singularPhrase(words.slice(-2).join(' ')), 1);
       const first = singular(trimmed.split(' ')[0] || '');
       // "onion powder" and "tomato paste" are a powder and a paste: "the onion" isn't them
       const lastGeneric = /^(powder|paste|sauce|extract|flakes|chips|mix|stock|broth)$/.test(name.split(' ').pop());
-      if (trimmed.includes(' ') && first.length >= 4 && !GENERIC.has(first) && !lastGeneric && !/^(diced|chopped|crushed|sliced|minced|grated|shredded|ground|whole|canned|cooked|vegetable|roasted|toasted|baby|green|red|fire|chicken|beef|pork)$/.test(first)) add(first, 2);
+      if (trimmed.includes(' ') && first.length >= 4 && !GENERIC.has(first) && !lastGeneric && !creamOf && !/^(diced|chopped|crushed|sliced|minced|grated|shredded|ground|whole|canned|cooked|vegetable|roasted|toasted|baby|green|red|fire|chicken|beef|pork)$/.test(first)) add(first, 2);
       if (/^chicken|^beef|^pork/.test(trimmed) && !lastGeneric && !/\b(broth|stock|bouillon|sausage)\b/.test(name)) add(trimmed.split(' ')[0], 2);
       // "toast slices", "the cheese"
       if (/\b(bread|baguette|sourdough|loaf)\b/.test(name)) { add('toast', 2); add('bread', 2); }
@@ -197,9 +200,9 @@ App.importer = (() => {
   const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
     fifteen: 15, twenty: 20, thirty: 30, forty: 40, 'forty-five': 45, sixty: 60, 'a couple': 2, 'a couple of': 2, 'a few': 3 };
   const numWords = text => text.replace(/\bhalf an hour\b/gi, '30 minutes')
-    .replace(/\b(a couple(?: of)?|a few|forty-five|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|sixty)\s+(?=(?:more\s+)?(?:minutes?|mins?|hours?|hrs?)\b)/gi, (m, w) => NUMW[w.toLowerCase()] + ' ');
+    .replace(/\b(a couple(?: of)?|a few|forty-five|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|sixty)\s+(?=(?:(?:more|additional|extra)\s+)?(?:minutes?|mins?|hours?|hrs?)\b)/gi, (m, w) => NUMW[w.toLowerCase()] + ' ');
   const findTime = text => {
-    const m = numWords(text).match(/(\d+(?:\.\d+)?)\s*(?:[-–]|to)?\s*(?:\d+)?\s*(?:more\s+)?(minutes?|mins?|hours?|hrs?)\b/i);
+    const m = numWords(text).match(/(\d+(?:\.\d+)?)\s*(?:[-–]|to)?\s*(?:\d+)?\s*(?:(?:more|additional|extra)\s+)?(minutes?|mins?|hours?|hrs?)\b/i);
     if (!m) return null;
     return Math.round(+m[1] * (/^h/i.test(m[2]) ? 60 : 1));
   };
@@ -270,7 +273,13 @@ App.importer = (() => {
           const parallel = /^(meanwhile|while\b|at the same time)/i.test(c.trim());
           const t = c.trim().replace(/^(next|then|finally|meanwhile|at the same time),?\s+/i, '')
             .replace(/\bremove the lid\b/gi, 'uncover').replace(/\b(?:place|put|add|set)\s+(?:a|the)\s+lid(?:\s+on(?:\s+top)?)?/gi, 'cover')
-            .replace(/^once (?:boiling|it(?:'s| is) boiling|hot|melted),?\s+/i, '');
+            .replace(/^once (?:boiling|it(?:'s| is) boiling|hot|melted),?\s+/i, '')
+            // "Once the butter is melted, add the onions" / "When the pin has dropped, open the lid":
+            // the opening part is only a cue for when to do the rest
+            .replace(/^(?:once|when|after|as soon as)\s+[^,]{3,120}?\b(?:is|are|has|have|was|were)\b[^,]{0,80},\s+(?=[a-z])/i, '')
+            .replace(/\bopen the lid\b/gi, 'uncover').replace(/^uncover(?:,|\s+and)\s+(?=[a-z])/i, '')
+            // Instant Pot: "turn on the sauté button" / "turn the pot to sauté" is the heat being switched on
+            .replace(/\b(?:turn on|press|select|use) the saut[eé](?: button| function| setting| mode)?|\bturn the (?:pot|instant pot) to saut[eé]|\bset (?:it|the pot|the instant pot) to saut[eé]/gi, 'sauté');
           if (t) out.push({ text: t, parallel });
         }
       }
@@ -279,6 +288,9 @@ App.importer = (() => {
   }
 
   // ---------- Convert ----------
+  // "Stir in the slurry", "pour in the sauce": a later step using something mixed earlier
+  const MIX_WORD = /\b(sauce|dressing|marinade|glaze|batter|slurry)\b/i;
+  const REF = /\b(?:the|that|this)\s+(?:\w+\s+)?(sauce|dressing|marinade|glaze|batter|slurry|mixture)\b/i;
   // Sentences that are tips, options or storage advice — not cooking steps.
   const SKIP = /^(if\b|it will|it takes|this will|leave (?:it )?chunky|or\b|do ahead|depending|when the cook time|quick release|natural(ly)? release|lock the lid|seal|optional|note|tip|store|storage|leftover|to store|make[- ]ahead|to make ahead|you can|feel free|for best|enjoy|reheat|freeze|nutrition|this recipe|recipe)/i;
   const PREP_START = /^(peel|core|seed|deseed|halve|quarter|trim|stem|pit|cube|scoop|remove|cut|chop|dice|mince|slice|grate|shred|julienne|drain|rinse|wash|pat)\b/i;
@@ -311,6 +323,8 @@ App.importer = (() => {
       .some(p => ['heat', 'saute', 'cook', 'fry', 'sear', 'melt'].includes(p.verb) || p.heat);
     let lastPrep = [];
     for (const { text, parallel } of allClauses) {
+      const rel = text.match(/^(quick|natural(?:ly)?) release\b/i), lastP = instr[instr.length - 1];
+      if (rel && lastP?.verb === 'pressure' && !/release/.test(lastP.text || '')) { lastP.text = 'then ' + (/^q/i.test(rel[1]) ? 'quick' : 'natural') + ' release'; continue; }
       if (SKIP.test(text)) continue;
       const uses = findIngs(text, keys);
       for (const id of refs(text)) if (!uses.includes(id)) uses.push(id);
@@ -353,7 +367,9 @@ App.importer = (() => {
       if (['top', 'serve'].includes(v0)) { const w = text.match(/\bwith\b(.+)$/i); const after = w && findIngs(w[1], keys); if (after?.length) uses.splice(0, uses.length, ...after); }
       const last = instr[instr.length - 1];
       // Clauses that add nothing new ("Stir to combine", "cook until soft") fold into the step before.
-      const filler = !v0 || (['stir', 'mix', 'cook'].includes(v0) && last && uses.every(id => last.uses.some(u => u.ing === id)) && (!time || !last.time));
+      const mixRef = REF.test(text) && /\b(stir|add|pour|whisk|fold)\w*\s+in\b|\badd\b/i.test(text);
+      if (mixRef && v0 === 'mix') v0 = 'add';
+      const filler = !v0 || (['stir', 'mix', 'cook'].includes(v0) && last && uses.every(id => last.uses.some(u => u.ing === id)) && (!time || !last.time) && !mixRef && !(time > 60));   // "cook on low for 6 hours" is its own step
       if (filler) {
         if (last) {
           if (!last.time && time) last.time = time;
@@ -366,7 +382,7 @@ App.importer = (() => {
       }
       let v = v0;
       const allFat = uses.length && uses.every(id => /\b(oil|butter|ghee)\b/.test(byId[id].name));
-      if ((v === 'add' || v === 'pour') && allFat && heat) v = 'heat';
+      if ((v === 'add' || v === 'pour') && allFat && (heat || /\bsaut[eé]/i.test(text))) v = 'heat';
       if ((v === 'add' || v === 'stir') && uses.length && uses.every(id => U.category(byId[id]) === 'spices' && !/oil/.test(byId[id].name))) v = 'season';
       // "Add the garlic and cook 2 minutes" in a hot pan is a sauté too.
       if (v === 'add' && !/\bpour\b/i.test(text) && /\b(cook|saut|fry|stir)\w*/i.test(text.replace(/^.*?\badd\b/i, '')) && (time || /\buntil\b/i.test(text)) && atStove(null) && instr[instr.length - 1]?.verb !== 'saute') v = 'saute'; // already sautéing → it's just "Add"
@@ -399,6 +415,13 @@ App.importer = (() => {
       if (a.verb === 'add' && b.verb === 'heat' && same(a, b)) take();
       else if (a.verb === 'boil' && b.verb === 'simmer' && !a.time) { b.text = cue(b.text) || cue(a.text); take(); }
       else if (a.verb === 'simmer' && b.verb === 'simmer' && !a.time && !b.uses.length) { b.text = [cue(a.text), cue(b.text)].filter(Boolean).join(', ') || undefined; take(); }
+    }
+
+    // 2c) "Serve with more cheese" when the list has cheese twice (once to cook, once to top): the topping one.
+    for (const s of instr) if (['serve', 'top', 'garnish'].includes(s.verb)) for (const u of s.uses) {
+      const g = byId[u.ing];
+      const twin = g && ings.find(x => x !== g && x.name === g.name && ings.indexOf(x) > ings.indexOf(g) && !instr.some(t => t.uses.some(v => v.ing === x.id)));
+      if (twin) u.ing = twin.id;
     }
 
     // 3) Toppings: ingredients first used when serving, or listed after everything the steps use.
@@ -487,10 +510,8 @@ App.importer = (() => {
       useMix(s, ids, m);
     }
     // A sauce, dressing or marinade whisked in a bowl, that a later step pours in as "the sauce".
-    const MIX_WORD = /\b(sauce|dressing|marinade|glaze|batter|slurry)\b/i;
-    const REF = /\b(?:the|that|this)\s+(?:\w+\s+)?(sauce|dressing|marinade|glaze|batter|slurry|mixture)\b/i;
     for (const [n, s] of instr.entries()) {
-      if (s.makes || s.verb !== 'mix' || s.uses.length < 2 || !/\b(bowl|jar|jug|whisk|together)\b/i.test(s._text) || atStove(s)) continue;
+      if (s.makes || s.verb !== 'mix' || s.uses.length < 2 || !/\b(bowl|jar|jug|whisk|together)\b/i.test(s._text) || (atStove(s) && !/\b(bowl|jar|jug)\b/i.test(s._text))) continue;
       if (s.uses.some(u => u.ing && ['protein', 'produce'].includes(U.category(byId[u.ing])) && !/\b(garlic|ginger|lemon|lime|orange)\b/.test(byId[u.ing].name))) continue;
       const later = instr.slice(n + 1).filter(t => REF.test(t._text));
       if (!later.length) continue;
@@ -500,12 +521,14 @@ App.importer = (() => {
     }
 
     // 5) Dependencies: each step follows the one before it, plus the knife step if it needs it.
-    let chainPrev = null, preheat = null;
+    let chainPrev = null, preheat = null, mainPrev = null;
     const touch = {}; // stepId → ingredients it (or the step it continues) handled
     for (const s of instr) {
       const after = [];
       if (s.verb === 'preheat') { s.after = []; preheat = s.id; delete s.parallel; continue; }
       if (chainPrev && !s.parallel) after.push(chainPrev);
+      // after a "meanwhile" side step, the main line still has to be done too (the pressure cook before the slurry goes in)
+      if (!s.parallel && mainPrev && chainPrev !== mainPrev && !after.includes(mainPrev)) after.push(mainPrev);
       // Also wait for the last earlier step that used any of the same ingredients (e.g. the drained pasta).
       const before = instr.slice(0, instr.indexOf(s));
       for (const u of s.uses) {
@@ -517,6 +540,7 @@ App.importer = (() => {
       if (preheat && ['bake', 'roast', 'broil'].includes(s.verb)) after.push(preheat);
       for (const u of s.uses) { const k = u.ing && knifeOf(u.ing); if (k && !after.includes(k.id)) after.push(k.id); }
       s.after = after;
+      if (!s.parallel) mainPrev = s.id;
       delete s.parallel;
       chainPrev = s.id;
     }
@@ -532,8 +556,10 @@ App.importer = (() => {
     // "Float a slice on each bowl": a Top with nothing on it says nothing
     const steps = [...knifeSteps, ...mixSteps, ...instr.filter(st => !(st.verb === 'top' && !st.uses.length))];
     steps.forEach(s => { delete s._text; Object.keys(s).forEach(k => s[k] === undefined && delete s[k]); });
+    // "Potato Soup (with a slow cooker version)" → "Potato Soup"
+    const title = (data.name || '').replace(/\s*[({\[](?:with|plus|and|includes?|includ\w*|\+)\b[^)}\]]*[)}\]]\s*$/i, '').trim();
     return {
-      title: data.name || 'Imported recipe',
+      title: title || 'Imported recipe',
       icon: U.suggestIcon({ title: data.name || '', ingredients: ordered }),
       servings: data.servings || 4,
       source: data.source || '',
@@ -589,6 +615,24 @@ App.importer = (() => {
   const READER = 'https://r.jina.ai/';
   const blocked = html => /<title>(just a moment|attention required|access denied)/i.test(html) || /performing security verification/i.test(html);
 
+  // The free reader sometimes fails for a moment (busy, slow page): wait a little and try once more.
+  // Returns { text } or { status } (the reader's error code) or { error: true } (no answer at all).
+  async function readerGet(url, asHtml) {
+    let out = { error: true };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) await new Promise(r => setTimeout(r, 2000));
+      const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 30000);
+      try {
+        const res = await fetch(READER + url, { headers: asHtml ? { 'X-Return-Format': 'html' } : {}, signal: ctrl.signal });
+        if (res.ok) return { text: await res.text() };
+        out = { status: res.status };
+        if (![408, 429, 500, 502, 503, 504, 524].includes(res.status)) return out;   // a real "no", not a hiccup
+      } catch (e) { out = { error: true }; }
+      finally { clearTimeout(timer); }
+    }
+    return out;
+  }
+
   // Tries, in order: this computer's server (when running locally), a public page reader
   // returning the page, then the same reader returning plain text for the paste converter.
   async function fromUrl(url) {
@@ -605,28 +649,34 @@ App.importer = (() => {
       } catch (e) { /* fall through to the reader */ }
     }
 
-    try {
-      const res = await fetch(READER + url, { headers: { 'X-Return-Format': 'html' } });
-      if (res.ok) {
-        const html = await res.text();
-        const found = !blocked(html) && recipeFromHtml(html, url);
-        if (found && found.ingredients.length) return convert(found);
+    let blockedBySite = false, readSomething = false;
+    const page = await readerGet(url, true);
+    if (page.text) {
+      if (blocked(page.text)) blockedBySite = true;
+      else {
+        readSomething = true;
+        try { const found = recipeFromHtml(page.text, url); if (found && found.ingredients.length) return convert(found); }
+        catch (e) { /* try plain text */ }
       }
-    } catch (e) { /* try plain text */ }
+    } else if ([403, 451].includes(page.status)) blockedBySite = true;
 
-    try {
-      const res = await fetch(READER + url);
-      if (res.ok) {
-        const md = await res.text();
-        if (!blocked(md)) {
-          const title = (md.match(/^Title:\s*(.+)$/m) || [])[1];
+    const plain = await readerGet(url, false);
+    if (plain.text) {
+      if (blocked(plain.text)) blockedBySite = true;
+      else {
+        readSomething = true;
+        try {
+          const md = plain.text, title = (md.match(/^Title:\s*(.+)$/m) || [])[1];
           const r = fromText(md.replace(/^(Title|URL Source|Published Time|Markdown Content):.*$/gm, ''), { title, source: url });
           if (r.ingredients.length >= 2 && r.steps.length) return r;
-        }
+        } catch (e) { /* give up below */ }
       }
-    } catch (e) { /* give up below */ }
+    } else if ([403, 451].includes(plain.status)) blockedBySite = true;
 
-    throw new Error('That site blocks importing. Copy the recipe and use “Paste recipe text”.');
+    // Say what actually happened, so "try again" and "this site won't allow it" aren't mixed up.
+    if (blockedBySite && !readSomething) throw new Error('That site blocks importing. Copy the recipe and use “Paste recipe text”.');
+    if (readSomething) throw new Error('Couldn’t find the recipe on that page. Copy the recipe and use “Paste recipe text”.');
+    throw new Error('Couldn’t reach that page just now. Try again in a minute, or copy the recipe and use “Paste recipe text”.');
   }
 
   // Pasted recipe text (copied from a page, or from a photo with the phone's "copy text").
@@ -638,14 +688,20 @@ App.importer = (() => {
         .replace(/!\[[^\]]*\]\([^)]*\)/g, '')            // markdown images
         .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')         // markdown links → text
         .replace(/^#+\s*/, '').replace(/[*_]{2,}/g, '')  // headings, bold
-        .replace(/^\s*(?:[-•*▢□✓]|\d+[.)])\s+(?=\D)/, '')
+        .replace(/^\s*(?:[-•*▢□☐✓]\s+|\d+[.)]\s+(?=\D))+/, '')   // bullets, and a tick box after one ("* ▢ 1 cup milk")
         .trim())
       .filter(Boolean);
     const isIngHead = l => /^ingredients?\s*:?$/i.test(l);
     const isStepHead = l => /^(instructions?|directions?|method|steps?|preparation|how to make it)\s*:?$/i.test(l);
     const servOf = l => (l.match(/^(?:serves|servings|yield|makes)\s*:?\s*(\d+)/i) || [])[1];
-    const looksIng = l => /^([\d½¼¾⅓⅔⅛]|a pinch|pinch|a handful|handful|big bunch|bunch|a few)/i.test(l) && l.length < 300 && !/^\d+\s*(?:minutes?|mins?|hours?)\b/i.test(l);
-    const isGroup = l => !looksIng(l) && l.length < 40 && l.split(' ').length <= 4 && !/[.!?]$/.test(l);
+    const looksIng = l => /^([\d½¼¾⅓⅔⅛]|a pinch|pinch|a handful|handful|big bunch|bunch|a few)/i.test(l) && l.length < 300 && !/^\d+\s*(?:minutes?|mins?|hours?)\b/i.test(l)
+      && !/\bfrom\s+[\d,]+\s+(?:ratings?|votes?|reviews?)\b|^[\d.]+\s*(?:stars?|out of)\b/i.test(l);   // "4.96 from 539 ratings"
+    // Recipe-card notes that follow the method on a whole web page
+    const isNoteLine = l => /^(make sure|my favou?rite|to make (?:this|it)\b|for a (?:vegan|vegetarian|gluten|dairy)|this [\w\s]{0,60}can be made|calories\s*:|nutrition|did you make|best \w+ to use|recipe notes?\b|storage\b|to store\b)/i.test(l) || /^this site contains\b/i.test(l);
+    // A group name: "Garnish:", "For the sauce", or a short line ("Soup") that heads more ingredients.
+    // A short line at the end of the list ("chopped parsley") is an ingredient without an amount.
+    const isGroup = (l, next) => !looksIng(l) && l.length < 40 && l.split(' ').length <= 4 && !/[.!?]$/.test(l)
+      && (/:$/.test(l) || /^(garnish(?:es)?|toppings?|to serve|for serving|optional|sauce|dressing|marinade|glaze|filling|frosting|crust|base|soup)$/i.test(l) || (next != null && looksIng(next)));
     let title = meta.title || '', servings = null;
     // A full web page mentions "Ingredients" more than once — use the last heading that's
     // followed by an Instructions heading (that's the recipe card). The title and "Serves 4" come before it.
@@ -667,19 +723,40 @@ App.importer = (() => {
         if (/^(notes?|nutrition|video|equipment)\b/i.test(l)) { mode = 'skip'; return; }
         if (/^for the\b/i.test(l) || mode === 'skip') return;
         if (!title && i === 0 && !looksIng(l) && l.length < 80) { title = l; return; }
-        if (mode === 'ing' && isGroup(l)) return;      // "Soup", "Sauce" — a group name
+        if (/^cook mode\b/i.test(l)) return;
+        if (mode === 'ing' && isGroup(l, lines[i + 1])) return;      // "Soup", "Sauce" — a group name
         if (mode === 'ing' || (!mode && looksIng(l))) ingredients.push(l);
         else if (mode === 'step' || l.split(' ').length > 4) steps.push(l);
       });
     } else {
-      // No headings: the ingredient block runs from the first to the last ingredient-looking line.
-      const idx = lines.map((l, i) => looksIng(l) ? i : -1).filter(i => i >= 0);
-      const first = idx[0] ?? lines.length, last = idx[idx.length - 1] ?? -1;
+      // No headings: the ingredient block is the longest run of ingredient-looking lines (a whole web
+      // page can have a few; the recipe card's is the longest). Short lines inside it are ingredients
+      // without an amount ("sliced green onions") or group names ("Garnish:").
+      const shortLine = l => l.length < 90 && l.split(' ').length <= 12 && !/[.!?]$/.test(l) && !/^(cook mode|jump to|print|pin|rate|save)\b/i.test(l);
+      let best = null;
+      for (let i = 0; i < lines.length; i++) {
+        if (!looksIng(lines[i])) continue;
+        let j = i, count = 0, end = i;
+        while (j < lines.length) {
+          if (looksIng(lines[j])) { count++; end = j; j++; continue; }
+          let k = j; while (k < lines.length && k - j < 3 && !looksIng(lines[k]) && shortLine(lines[k])) k++;
+          if (k < lines.length && k > j && looksIng(lines[k])) { j = k; continue; }
+          // amount-less ingredients right after the last one ("sliced green onions") belong too
+          while (j < lines.length && j - end <= 3 && shortLine(lines[j]) && !isNoteLine(lines[j])) { end = j; j++; }
+          break;
+        }
+        if (!best || count >= best.count) best = { first: i, last: end, count };
+        i = end;
+      }
+      const first = best ? best.first : lines.length, last = best ? best.last : -1;
+      let done = false;
       lines.forEach((l, i) => {
         const n = servOf(l);
         if (i < first) { if (n) servings = +n; else if (!title && i === 0 && l.length < 80) title = l; return; } // blurb
-        if (i <= last) { if (looksIng(l)) ingredients.push(l); return; }        // group names in between are skipped
+        if (i <= last) { if (!/:$/.test(l) && !/^for the\b/i.test(l)) ingredients.push(l); return; }   // "Garnish:" is a group name
         if (n && l.length < 80) { servings = +n; return; }
+        if (done || isNoteLine(l)) { done = true; return; }                     // the notes after the method
+        if (/^cook mode\b/i.test(l)) return;
         if (l.split(' ').length > 3) steps.push(l);
       });
     }

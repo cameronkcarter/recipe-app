@@ -1,0 +1,47 @@
+{
+  "about": "Written for this test: a recipe card as a page reader returns it (rating line, tick boxes, a 'Garnish:' group, a cook-mode line, notes after the steps).",
+  "text": "Slow Cooker White Bean Soup\n4.90 from 212 ratings\nPrep Time 10 minutes\nCook Time 6 hours\nServings 4\nIngredients\n▢ 1 tablespoon olive oil\n▢ 1 small onion, diced\n▢ 2 carrots, diced\n▢ 3 cups chicken broth\n▢ 2 cans white beans, drained\n▢ 1 teaspoon salt\nGarnish:\n▢ chopped parsley\nCook Mode Keep your screen awake\nInstructions\n1. Heat the olive oil in a skillet and cook the onion and carrots for 5 minutes.\n2. Put everything in the slow cooker with the broth, beans and salt. Cook on low for 6 hours.\n3. Serve sprinkled with parsley.\nNotes\nMake sure to rinse the beans well.\nTo store, keep in the fridge for 3 days.",
+  "expect": {
+    "title": "Slow Cooker White Bean Soup",
+    "servings": 4,
+    "unused": [],
+    "names": [
+      "olive oil",
+      "onion",
+      "carrots",
+      "chicken broth",
+      "white beans",
+      "salt",
+      "parsley"
+    ],
+    "noText": [
+      "ratings",
+      "Cook Mode",
+      "rinse the beans",
+      "fridge"
+    ],
+    "steps": [
+      {
+        "verb": "add",
+        "uses": [
+          "chicken broth",
+          "white beans",
+          "salt"
+        ]
+      },
+      {
+        "verb": "cook",
+        "time": 360
+      },
+      {
+        "verb": "serve",
+        "uses": [
+          "parsley"
+        ]
+      }
+    ],
+    "noVerb": [
+      "saute"
+    ]
+  }
+}

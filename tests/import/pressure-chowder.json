@@ -1,0 +1,47 @@
+{
+  "about": "Written for this test: a WP Recipe Maker style pressure-cooker card (can/box, 'medium sized', a count range, 'once it has melted', the sauté button, a slurry in a small bowl while it cooks, quick release, a topping repeat of a main ingredient).",
+  "name": "Pressure Cooker Corn Chowder (with Bacon)",
+  "servings": 4,
+  "ingredients": [
+    "2 Tablespoons butter",
+    "1 large onion, diced",
+    "2 cloves garlic, minced",
+    "4 cups vegetable broth",
+    "1 can/box cream of celery soup (any brand)",
+    "5-6 medium sized yukon gold potatoes, peeled and cut into 1 inch cubes",
+    "2 cups frozen corn",
+    "1 teaspoon salt",
+    "1 cup half and half",
+    "2 tablespoons cornstarch",
+    "1 cup shredded cheddar cheese",
+    "4 slices bacon, cooked and crumbled",
+    "shredded cheddar cheese"
+  ],
+  "steps": [
+    "Put the butter in the pot and press the saute button. Once the butter has melted, add the onion and cook for 3 minutes until soft. Add the garlic and cook 1 more minute.",
+    "Add the broth, cream of celery soup, potatoes, corn and salt and stir. Put the lid on and cook on high pressure for 8 minutes, then quick release.",
+    "Meanwhile, in a small bowl whisk together the half and half and cornstarch.",
+    "Open the lid and stir in the cornstarch mixture. Turn on the saute function and cook for 3 minutes until thick. Stir in 1 cup of cheese until melted. Serve topped with bacon and more cheese."
+  ],
+  "expect": {
+    "title": "Pressure Cooker Corn Chowder",
+    "unused": [],
+    "names": ["cream of celery soup", "yukon gold potatoes"],
+    "ingredients": {
+      "cream of celery soup": { "qty": 1, "unit": "can" },
+      "yukon gold potatoes": { "qty": 5, "note": "5 to 6" }
+    },
+    "steps": [
+      { "verb": "chop", "notes": { "yukon gold potatoes": "medium" } },
+      { "verb": "heat", "only": ["butter"] },
+      { "verb": "saute", "uses": ["onion"], "time": 3 },
+      { "verb": "add", "uses": ["garlic"], "time": 1 },
+      { "verb": "add", "uses": ["vegetable broth", "cream of celery soup", "yukon gold potatoes", "frozen corn", "salt"] },
+      { "verb": "pressure", "time": 8, "text": "quick release" },
+      { "verb": "mix", "uses": ["half and half", "cornstarch"] },
+      { "verb": "saute", "time": 3 },
+      { "verb": "serve", "uses": ["bacon"] }
+    ],
+    "noVerb": ["boil"]
+  }
+}
