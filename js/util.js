@@ -251,11 +251,13 @@ U.canonName = name => {
   if (/^(parmesan|parmigiano|pecorino|mozzarella|cheddar|feta|ricotta|gouda|swiss|provolone|goat|cream|cotija|gruyere|gruyère|monterey jack|pepper jack)$/i.test(n)) n += ' cheese';
   return n;
 };
+// Real words one letter off from an ingredient word: leave them alone ("soup" isn't "sour", "beer" isn't "beet")
+const REAL_WORDS = new Set(['soup', 'soups', 'lean', 'beer', 'chop', 'chops', 'wing', 'wings', 'mussels', 'mussel', 'cubed', 'cubes', 'sour', 'pear', 'peas', 'pork', 'cook', 'cooked', 'rice', 'dice', 'diced', 'mince', 'wine', 'lime', 'line', 'loin', 'loaf', 'leaf', 'meal', 'malt', 'salt', 'stew', 'stem', 'stems', 'whole', 'white', 'whites', 'wheat', 'heat', 'meat', 'fillet', 'filet', 'roll', 'rolls', 'roast', 'toast', 'grain', 'grains', 'shell', 'shells', 'shake', 'flake', 'flakes', 'stock', 'stick', 'sticks', 'chip', 'chips', 'dark', 'bark', 'fish', 'dish', 'hash', 'mash', 'nuts', 'oats', 'rack', 'tart', 'cake', 'bake', 'baked', 'mold', 'gold', 'cold', 'warm', 'hard', 'lard', 'lard']);
 U.fixSpelling = name => {
   const dict = U._dict ||= new Set(App.ING_ICONS.flatMap(([k]) => k.split(' ')).filter(w => w.length >= 4));
   return String(name).replace(/[A-Za-zé]{4,}/g, w => {
     const l = w.toLowerCase();
-    if (dict.has(l) || dict.has(l.replace(/(es|s)$/, ''))) return w;
+    if (dict.has(l) || dict.has(l.replace(/s$/, '')) || dict.has(l.replace(/es$/, '')) || dict.has(l.replace(/d$/, '')) || REAL_WORDS.has(l)) return w;
     let best = null;
     for (const d of dict) { const t = U.typos(l, d); if (t <= (d.length >= 7 ? 2 : 1) && (!best || t < best[1])) best = [d, t]; }
     return best ? best[0] : w;
