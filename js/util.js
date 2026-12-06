@@ -420,6 +420,8 @@ U.parseIngredientLine = line => {
   if (!s) return null;
   let note = '';
   const addNote = (t, front) => { t = String(t).trim().replace(/^,|,$/g, '').trim(); if (t) note = !note ? t : front ? t + ', ' + note : note + ', ' + t; };
+  // Some recipe cards double or nest their brackets: "((I use sharp cheddar))", "(peeled (about 2 lb))"
+  for (let i = 0; i < 5 && /\([^()]*\(/.test(s); i++) s = s.replace(/\(([^()]*)\(([^()]*)\)/, (m, a, b) => `(${a.trim() ? a.trim() + ', ' : ''}${b}`);
   s = s.replace(/\(([^)]*)\)/g, (m, inner) => {
     inner = inner.replace(PRICE, '').replace(/,\s*$/, '').trim();
     if (/^\d+$/.test(inner)) return inner; // "(2) cans" → "2 cans"
@@ -427,7 +429,7 @@ U.parseIngredientLine = line => {
     const parts = inner.split(/,\s*/).filter(x => x && !(MEASURE_ASIDE.test(x) && !/^\d+[- ](?:ounce|oz|inch)/i.test(x)) && !/^or\b/i.test(x));
     for (const x of parts) addNote(x);
     return ' ';
-  }).replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim();
+  }).replace(/[()]/g, ' ').replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim();   // a stray bracket left over
   const m = s.match(/^((?:\d+\s+)?\d+\/\d+|\d*\.?\d+(?:\s*[½⅓⅔¼¾⅛⅜⅝⅞])?|[½⅓⅔¼¾⅛⅜⅝⅞])(?:\s*(?:[-–]|to)\s*[\d./½¼¾]+)?\s*(.*)$/);
   let qty = null, rest = s;
   if (m) {
